@@ -5,7 +5,7 @@
 [![Try it](https://img.shields.io/badge/Try_it-send.makseong.com-111111?style=flat-square)](https://send.makseong.com)
 [![CI](https://github.com/makseong/send/actions/workflows/ci.yml/badge.svg)](https://github.com/makseong/send/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2563eb?style=flat-square)](LICENSE)
-[![No dependencies](https://img.shields.io/badge/dependencies-none-22c55e?style=flat-square)](send-crypto.mjs)
+[![No dependencies](https://img.shields.io/badge/encryption_dependencies-none-22c55e?style=flat-square)](send-crypto.mjs)
 
 Send a password, an API key or any short text as a link that opens once, or a few times you choose. The text is encrypted in your browser; the server stores only ciphertext it cannot read.
 
@@ -48,12 +48,37 @@ Per link: the ciphertext, a hash of the proof, the number of views left, the tim
 - A compromised device on either end.
 - A server that is changed to serve different JavaScript. That is why the file is public and the comparison above exists; a browser extension that pins file hashes would close the gap fully.
 
+## Run your own
+
+The same tool as one file for your own server: a Go program with SQLite inside. No Docker, no database to set up, no runtime to install. The encryption is the same `send-crypto.mjs`.
+
+On a Linux server, with a domain that points to it and ports 80 and 443 free:
+
+```sh
+curl -fsSLO https://github.com/makseong/send/releases/latest/download/send-linux-amd64
+curl -fsSL https://github.com/makseong/send/releases/latest/download/SHA256SUMS | sha256sum --check --ignore-missing
+sudo install send-linux-amd64 /usr/local/bin/send
+sudo send -domain send.example.com -data /var/lib/send
+```
+
+It gets and renews its own certificate from Let's Encrypt; by running it with `-domain` you accept their terms. To keep it running, use [`deploy/send.service`](deploy/send.service).
+
+Behind your own proxy: `send -listen 127.0.0.1:8080 -trust-proxy`. The proxy has to serve https, browsers do not encrypt on a plain http page, and has to add the visitor address to `X-Forwarded-For`. Turn its request log off for this host.
+
+- Everything is in the `-data` folder. Leave it out of backups, or a deleted text lives on in them.
+- Cleared texts are overwritten in the database file (`secure_delete`). The disk itself can keep old blocks for a while (the rollback journal, an SSD, a snapshot); they hold only ciphertext, and without the link nobody can read it.
+- Anyone who can open the page can create a link: 20 an hour and 60 a day per network. Put it behind your VPN or proxy login if it is only for your team.
+- Requests ("ask a client for a secret") are part of the hosted site only.
+
+Build it yourself with Go 1.27: `go build .`
+
 ## In this repository
 
 | File | What |
 | --- | --- |
 | `send-crypto.mjs` | all encryption, as served |
 | `test/` | tests: `node --test test/*.test.mjs`, Node 22 or newer, no dependencies |
+| `*.go`, `web/` | the server you can run yourself; tests: `go test ./...` |
 | `server/` | the server side of the site, for reading: storage, the API route and the table. It is part of a larger Next.js app and does not run on its own |
 
 ## Security issues

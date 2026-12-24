@@ -1,0 +1,28 @@
+[Unit]
+Description=Send: secrets as links that open once
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# change the name, or replace the options with -listen 127.0.0.1:8080 -trust-proxy behind your own proxy
+ExecStart=/usr/local/bin/send -domain send.example.com -data /var/lib/send
+DynamicUser=yes
+StateDirectory=send
+StateDirectoryMode=0700
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+# a memory dump could hold a text that is already deleted from the disk
+LimitCORE=0
+MemorySwapMax=0
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

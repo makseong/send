@@ -11,6 +11,15 @@ jobs:
         with:
           node-version: 22
       - run: node --test test/*.test.mjs
+  server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: test -z "$(gofmt -l .)" && go vet ./... && go test -race ./...
+      - run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
   secrets:
     runs-on: ubuntu-latest
     steps:
