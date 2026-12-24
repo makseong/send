@@ -111,6 +111,16 @@ func (a *api) network(r *http.Request) string {
 	return n.String()
 }
 
+// a customer with a /48 has 65536 networks of /64, so links per day are also counted for all of them together
+func site(net string) string {
+	p, err := netip.ParsePrefix(net)
+	if err != nil {
+		return net
+	}
+	wide, _ := p.Addr().Prefix(48)
+	return wide.String()
+}
+
 func reply(w http.ResponseWriter, code int, body any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store, no-transform")
@@ -134,7 +144,8 @@ func (a *api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now, net := time.Now(), a.network(r)
-	if !a.limit.allow(q.Op+" "+net, limits[q.Op], time.Hour, now) || q.Op == "create" && !a.limit.allow("day "+net, createPerDay, 24*time.Hour, now) {
+	if !a.limit.allow(q.Op+" "+net, limits[q.Op], time.Hour, now) ||
+		q.Op == "create" && (!a.limit.allow("day "+net, createPerDay, 24*time.Hour, now) || !a.limit.allow("day-site "+site(net), createPerDay*3, 24*time.Hour, now)) {
 		fail(w, http.StatusTooManyRequests, "rate_limited")
 		return
 	}

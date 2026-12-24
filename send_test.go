@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -301,6 +302,21 @@ func TestRefusesBadInput(t *testing.T) {
 	w := httptest.NewRecorder()
 	b.h.ServeHTTP(w, r)
 	expect(t, "a form of another site", w.Code, 415)
+}
+
+func TestDailyLimitCoversTheWholeCustomer(t *testing.T) {
+	b := newBox(t)
+	_, h := proof("a")
+	body := obj{"op": "create", "data": text, "proofHash": h, "ttl": "hour"}
+	for i := range createPerDay * 3 {
+		code, _ := b.call(body, fmt.Sprintf("[2001:db8:1:%x::1]:1", i))
+		expect(t, "another /64", code, 200)
+	}
+	code, _ := b.call(body, "[2001:db8:1:ffff::1]:1")
+	expect(t, "the same /48", code, 429)
+	code, _ = b.call(body, "[2001:db8:2::1]:1")
+	expect(t, "the next /48", code, 200)
+	expect(t, "ipv4", site("203.0.113.7"), "203.0.113.7")
 }
 
 func TestLimitsCountTheNetwork(t *testing.T) {

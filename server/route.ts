@@ -52,7 +52,7 @@ export async function POST(req: NextRequest) {
   const net = clientNet(req);
   if (!checkRateLimit(buckets, `${b.op} ${net}`, Date.now(), LIMITS[b.op])) return fail('rate_limited', 429);
   if (b.op === 'create' && !checkRateLimit(buckets, `day ${net}`, Date.now(), CREATE_PER_DAY, DAY)) return fail('rate_limited', 429);
-  if (b.op === 'create' && !checkRateLimit(buckets, `day ${clientSite(req)}`, Date.now(), CREATE_PER_DAY * 3, DAY)) return fail('rate_limited', 429);
+  if (b.op === 'create' && !checkRateLimit(buckets, `day-site ${clientSite(req)}`, Date.now(), CREATE_PER_DAY * 3, DAY)) return fail('rate_limited', 429);
 
   try {
     switch (b.op) {
