@@ -228,6 +228,32 @@ func TestFiveWrongPassphrasesDelete(t *testing.T) {
 	expect(t, "right passphrase", r["data"], text)
 }
 
+func TestNothingOfThePassphraseOutlivesTheText(t *testing.T) {
+	good, h := proof("p")
+	bad, _ := proof("q")
+	for name, end := range map[string]func(b *box, id string){
+		"last view": func(b *box, id string) { b.do("open", id, "a", obj{"check": good}) },
+		"deleted":   func(b *box, id string) { b.do("destroy", id, "s", nil) },
+		"locked": func(b *box, id string) {
+			for range 5 {
+				b.do("open", id, "a", obj{"check": bad})
+			}
+		},
+	} {
+		b := newBox(t)
+		id := b.create(obj{"pass": obj{"salt": strings.Repeat("A", 22), "hash": h}})
+		left := func() (n int) {
+			if err := b.s.db.QueryRow("SELECT COUNT(pass_salt) + COUNT(pass_hash) FROM secrets WHERE id = ?", id).Scan(&n); err != nil {
+				t.Fatal(err)
+			}
+			return
+		}
+		expect(t, name+": before", left(), 2)
+		end(b, id)
+		expect(t, name+": after", left(), 0)
+	}
+}
+
 func TestStatusLinkSeesAndDeletesButNeverReads(t *testing.T) {
 	b := newBox(t)
 	id := b.create(nil)

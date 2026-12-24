@@ -138,7 +138,7 @@ func (r *row) view() *peek {
 	if r.data.Valid {
 		p.ViewsLeft = r.left
 	}
-	if r.salt.Valid {
+	if r.salt.Valid && r.data.Valid {
 		p.Pass = &passInfo{Salt: r.salt.String, TriesLeft: max(0, maxTries-r.fails)}
 	}
 	return p
@@ -210,6 +210,12 @@ func (s *store) peek(ctx context.Context, id, proof string) (p *peek, err error)
 	return
 }
 
+// forget clears what is left of the passphrase once the text is gone
+func forget(ctx context.Context, t *sql.Tx, id string) error {
+	_, err := t.ExecContext(ctx, "UPDATE secrets SET pass_salt = NULL, pass_hash = NULL WHERE id = ? AND data IS NULL", id)
+	return err
+}
+
 // open hands the encrypted text out once per view; the last view also clears it.
 // Without a text it returns what the link may know, for example that somebody was here before.
 func (s *store) open(ctx context.Context, id, proof, check string) (data string, left int, p *peek, err error) {
@@ -234,15 +240,20 @@ func (s *store) open(ctx context.Context, id, proof, check string) (data string,
 			} else {
 				wrong = true
 			}
-			_, err := t.ExecContext(ctx, "UPDATE secrets SET pass_fails = ?, data = ?, ended = ? WHERE id = ?", r.fails, r.data, r.end, id)
-			return err
+			if _, err := t.ExecContext(ctx, "UPDATE secrets SET pass_fails = ?, data = ?, ended = ? WHERE id = ?", r.fails, r.data, r.end, id); err != nil {
+				return err
+			}
+			return forget(ctx, t, id)
 		}
 		data, left = r.data.String[len(filler):], r.left-1
 		if left <= 0 {
 			r.data = sql.NullString{}
 		}
 		_, err = t.ExecContext(ctx, "UPDATE secrets SET data = ?, opened_at = COALESCE(opened_at, ?), views_left = ? WHERE id = ?", r.data, s.now().UnixMilli(), left, id)
-		return err
+		if err != nil {
+			return err
+		}
+		return forget(ctx, t, id)
 	})
 	if err != nil {
 		return "", 0, nil, err
@@ -267,6 +278,9 @@ func (s *store) status(ctx context.Context, id, proof string, destroy bool) (p *
 		if destroy && r.data.Valid {
 			r.data, r.end = sql.NullString{}, null("destroyed")
 			if _, err := t.ExecContext(ctx, "UPDATE secrets SET data = NULL, ended = 'destroyed' WHERE id = ?", id); err != nil {
+				return err
+			}
+			if err := forget(ctx, t, id); err != nil {
 				return err
 			}
 		}

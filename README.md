@@ -37,7 +37,7 @@ CI runs the same comparison on every push.
 
 Per link: the ciphertext, a hash of the proof, the number of views left, the time of the first opening, the expiry, and, if set, the passphrase salt, the check hash and the count of wrong tries. Never the key, the passphrase or the text. The full table is in [`server/schema.sql`](server/schema.sql).
 
-- The ciphertext is cleared on the last view, on delete from the status link, or after five wrong passphrases. The rest of the row stays until the expiry (one hour, one day or one week) so the links can say what happened, then it is deleted.
+- The ciphertext, the passphrase salt and the check hash are cleared together: on the last view, on delete from the status link, or after five wrong passphrases. The rest of the row stays until the expiry (one hour, one day or one week) so the links can say what happened, then it is deleted.
 - The table lives in its own database that is left out of backups.
 - MariaDB overwrites the space of deleted rows (`innodb_immediate_scrub_data_uncompressed`). Its redo and undo logs are overwritten in turn, not at once.
 - No request logs: nginx logging is off for this host, and the app logs only "created" and "opened", without ids or addresses.

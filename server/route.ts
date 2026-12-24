@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { clientNet } from '@/lib/http/clientIp';
+import { clientNet, clientSite } from '@/lib/http/clientIp';
 import { checkRateLimit, type BucketState } from '@/lib/gpsr/rateLimit';
 import { sendTelegram } from '@/lib/notify/telegram';
 import { answer, askInfo, createAsk, createSecret, destroy, open, peek, sameHash, status, VIEWS, type Peek } from '@/lib/send/store';
@@ -52,6 +52,7 @@ export async function POST(req: NextRequest) {
   const net = clientNet(req);
   if (!checkRateLimit(buckets, `${b.op} ${net}`, Date.now(), LIMITS[b.op])) return fail('rate_limited', 429);
   if (b.op === 'create' && !checkRateLimit(buckets, `day ${net}`, Date.now(), CREATE_PER_DAY, DAY)) return fail('rate_limited', 429);
+  if (b.op === 'create' && !checkRateLimit(buckets, `day ${clientSite(req)}`, Date.now(), CREATE_PER_DAY * 3, DAY)) return fail('rate_limited', 429);
 
   try {
     switch (b.op) {

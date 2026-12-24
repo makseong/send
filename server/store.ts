@@ -123,7 +123,7 @@ async function reread(id: string, now: Date): Promise<Peek | 'gone'> {
   return r ? view(r) : 'gone';
 }
 
-// hands the encrypted text out once per view; the update that takes the last view also clears it.
+// hands the encrypted text out once per view; the update that takes the last view also clears it and what is left of the passphrase.
 // Every assignment reads the old values: MariaDB may evaluate them left to right or all at once.
 export async function open(id: string, proof: string, check?: string, now = new Date()): Promise<{ data: string; viewsLeft: number } | Peek | 'gone' | 'broken' | 'wrong_pass'> {
   const r = await find(id, now);
@@ -133,14 +133,14 @@ export async function open(id: string, proof: string, check?: string, now = new 
   if (r.pass_hash && !proves(r.pass_hash, check ?? '')) {
     if (!check) return view(r);
     await sendDb().query(
-      "UPDATE secrets SET data = IF(pass_fails + 1 >= ?, NULL, data), ended = IF(pass_fails + 1 >= ?, 'locked', ended), pass_fails = pass_fails + 1 WHERE id = ? AND data IS NOT NULL",
-      [MAX_TRIES, MAX_TRIES, id]
+      "UPDATE secrets SET data = IF(pass_fails + 1 >= ?, NULL, data), pass_salt = IF(pass_fails + 1 >= ?, NULL, pass_salt), pass_hash = IF(pass_fails + 1 >= ?, NULL, pass_hash), ended = IF(pass_fails + 1 >= ?, 'locked', ended), pass_fails = pass_fails + 1 WHERE id = ? AND data IS NOT NULL",
+      [MAX_TRIES, MAX_TRIES, MAX_TRIES, MAX_TRIES, id]
     );
     const after = await reread(id, now);
     return after !== 'gone' && after.state === 'locked' ? after : 'wrong_pass';
   }
   const [done] = await sendDb().query<ResultSetHeader>(
-    'UPDATE secrets SET data = IF(views_left <= 1, NULL, data), opened_at = COALESCE(opened_at, ?), views_left = views_left - 1 WHERE id = ? AND views_left > 0 AND data IS NOT NULL',
+    'UPDATE secrets SET data = IF(views_left <= 1, NULL, data), pass_salt = IF(views_left <= 1, NULL, pass_salt), pass_hash = IF(views_left <= 1, NULL, pass_hash), opened_at = COALESCE(opened_at, ?), views_left = views_left - 1 WHERE id = ? AND views_left > 0 AND data IS NOT NULL',
     [now, id]
   );
   if (done.affectedRows === 1) return { data: r.data, viewsLeft: r.views_left - 1 };
@@ -157,7 +157,7 @@ export async function status(id: string, statusProof: string, now = new Date()):
 export async function destroy(id: string, statusProof: string, now = new Date()): Promise<Peek | 'gone' | 'broken'> {
   const seen = await status(id, statusProof, now);
   if (typeof seen === 'string') return seen;
-  await sendDb().query("UPDATE secrets SET data = NULL, ended = 'destroyed' WHERE id = ? AND data IS NOT NULL", [id]);
+  await sendDb().query("UPDATE secrets SET data = NULL, pass_salt = NULL, pass_hash = NULL, ended = 'destroyed' WHERE id = ? AND data IS NOT NULL", [id]);
   return reread(id, now);
 }
 
